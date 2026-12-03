@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plumbing Visualizer</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#0a0a12;color:#e2e8f0;height:100vh;overflow:hidden}
+#app{display:flex;height:100vh}
+#sidebar{width:198px;min-width:198px;border-right:0.5px solid #2a2a3a;display:flex;flex-direction:column;background:#15151f;transition:margin-left .15s}
+#sidebar.hidden{margin-left:-198px}
+#sidebar-header{padding:9px 12px;border-bottom:0.5px solid #2a2a3a;font-size:13px;font-weight:500;color:#94a3b8}
+#tool-list{padding:7px;display:flex;flex-direction:column;gap:3px;overflow-y:auto;flex:1}
+.tool-item{padding:6px 9px;border-radius:7px;border:0.5px solid #2a2a3a;background:#1e1e2e;cursor:pointer;display:flex;align-items:center;gap:8px;font-size:12px;color:#e2e8f0;user-select:none}
+.tool-item:hover{border-color:#4a4a6a}
+.tool-item.selected{border-color:#378ADD;background:#1a2a3a;color:#93c5fd}
+.tool-icon{width:24px;height:24px;border-radius:5px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+#canvas-wrap{flex:1;overflow:hidden;position:relative;background:#12121a;min-width:0}
+#grid-canvas{display:block;position:absolute;top:38px;left:0}
+#layer-bar{position:absolute;top:0;left:0;right:0;height:38px;background:rgba(10,10,18,0.95);display:flex;align-items:center;padding:0 6px;gap:4px;border-bottom:0.5px solid rgba(255,255,255,0.08);z-index:2}
+.lbar-btn{padding:3px 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.15);font-size:11px;font-weight:500;cursor:pointer;background:rgba(255,255,255,0.07);color:#bbb;user-select:none;white-space:nowrap;flex-shrink:0}
+.lbar-btn:hover{background:rgba(255,255,255,0.13);color:#fff}
+.lbar-btn.on{border-color:#378ADD;background:#1d3a52;color:#cfe6fb}
+.layer-btn{display:flex;align-items:center;gap:4px;padding:3px 7px;border-radius:6px;border:1.5px solid transparent;font-size:11px;font-weight:500;cursor:pointer;background:rgba(255,255,255,0.05);color:#777;user-select:none;white-space:nowrap;flex-shrink:0}
+.layer-btn:hover{background:rgba(255,255,255,0.1);color:#ccc}
+.layer-btn.active{color:#fff;border-color:rgba(255,255,255,0.2)}
+.layer-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.bar-sep{width:1px;background:rgba(255,255,255,0.12);height:18px;flex-shrink:0;margin:0 1px}
+.bar-hint{font-size:10px;color:#444;flex-shrink:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+#bottom-bar{position:absolute;bottom:0;left:0;right:0;height:32px;background:rgba(10,10,18,0.92);display:flex;align-items:center;padding:0 10px;gap:10px;font-size:11px;color:#555;border-top:0.5px solid rgba(255,255,255,0.06);z-index:2}
+#zoom-btns{display:flex;align-items:center;gap:4px;margin-left:auto}
+.zoom-btn{padding:2px 8px;border-radius:5px;border:0.5px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.06);color:#aaa;font-size:13px;cursor:pointer;line-height:1.4}
+.zoom-btn:hover{background:rgba(255,255,255,0.12);color:#fff}
+#props-panel{width:190px;min-width:190px;border-left:0.5px solid #2a2a3a;display:flex;flex-direction:column;background:#15151f;transition:margin-right .15s}
+#props-panel.hidden{margin-right:-190px}
+#props-header{padding:9px 12px;border-bottom:0.5px solid #2a2a3a;font-size:13px;font-weight:500;color:#94a3b8}
+#props-body{padding:9px;display:flex;flex-direction:column;gap:7px;overflow-y:auto;flex:1}
+.prop-row{display:flex;flex-direction:column;gap:3px}
+.prop-label{font-size:11px;color:#94a3b8}
+.prop-input{font-size:12px;padding:5px 7px;border-radius:6px;border:0.5px solid #2a2a3a;background:#1e1e2e;color:#e2e8f0;width:100%}
+.prop-select{font-size:11px;padding:4px 5px;border-radius:5px;border:0.5px solid #2a2a3a;background:#1e1e2e;color:#e2e8f0}
+.del-btn{padding:5px 9px;border-radius:6px;border:0.5px solid #a32d2d;background:#2a1111;color:#f87171;font-size:12px;cursor:pointer;width:100%;margin-top:2px}
+.rotate-btn{padding:5px 9px;border-radius:6px;border:0.5px solid #378ADD;background:#1a2a3a;color:#93c5fd;font-size:12px;cursor:pointer;width:100%;margin-top:2px}
+.empty-msg{font-size:12px;color:#555;line-height:1.5}
+.sep{height:0.5px;background:#2a2a3a;margin:3px 0}
+.sub-hdr{font-size:11px;color:#555;padding:2px 0 1px 1px;font-weight:500}
+.piece-row{display:flex;align-items:center;gap:5px;font-size:11px;padding:4px 6px;border-radius:5px;border:0.5px solid #2a2a3a;background:#1e1e2e}
+.piece-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.x-btn{border:none;background:none;cursor:pointer;color:#555;font-size:15px;line-height:1;padding:0 2px}
+.x-btn:hover{color:#f87171}
+.side-toggle{display:flex;gap:4px}
+.side-btn{flex:1;padding:5px 0;font-size:11px;border-radius:5px;border:0.5px solid #2a2a3a;background:#1e1e2e;color:#94a3b8;cursor:pointer}
+.side-btn.active{border-color:#378ADD;background:#1a2a3a;color:#93c5fd}
+.port-row{display:flex;align-items:center;gap:5px;font-size:11px;padding:4px 6px;border-radius:5px;border:0.5px solid #2a2a3a;background:#1e1e2e}
+.port-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.lane-stub-block{border:0.5px solid #2a2a3a;border-radius:6px;padding:5px;background:#1e1e2e;display:flex;flex-direction:column;gap:4px}
+.lane-stub-head{display:flex;align-items:center;gap:5px;font-size:11px;color:#e2e8f0;font-weight:500}
+.end-toggle-row{display:flex;gap:4px}
+.end-btn{flex:1;padding:4px 0;font-size:10.5px;border-radius:5px;border:0.5px solid #2a2a3a;background:#15151f;color:#94a3b8;cursor:pointer}
+.end-btn.active{border-color:#378ADD;background:#1a2a3a;color:#93c5fd}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="sidebar">
+    <div id="sidebar-header">Tools</div>
+    <div id="tool-list">
+      <div class="sub-hdr">Machines</div>
+      <div class="tool-item" data-tool="producer"><div class="tool-icon" style="background:#1D9E75"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><rect x="3" y="3" width="12" height="12" rx="2" stroke="#fff" stroke-width="1.3"/><path d="M9 6v6M6 9h6" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/></svg></div>Plumbing Synthesizer</div>
+      <div class="tool-item" data-tool="mixer"><div class="tool-icon" style="background:#534AB7"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><rect x="3" y="3" width="12" height="12" rx="2" stroke="#fff" stroke-width="1.3"/><path d="M6.5 7c1-1 4-1 5 1.5s-0.5 3.5-2 3.5" stroke="#fff" stroke-width="1.1" stroke-linecap="round"/></svg></div>Plumbing Reactor</div>
+      <div class="tool-item" data-tool="dispenser"><div class="tool-icon" style="background:#0E8C82"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><rect x="3" y="3" width="12" height="12" rx="2" stroke="#fff" stroke-width="1.3"/><circle cx="9" cy="7" r="1.8" stroke="#fff" stroke-width="1.1"/><path d="M9 9v3M7 12h4" stroke="#fff" stroke-width="1.1" stroke-linecap="round"/></svg></div>Plumbing Smart Dispenser</div>
+      <div class="tool-item" data-tool="junction_barrel"><div class="tool-icon" style="background:#BA7517"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><rect x="3" y="3" width="12" height="12" rx="2" stroke="#fff" stroke-width="1.3"/><path d="M6 7.5h6M6 10.5h6" stroke="#fff" stroke-width="1"/></svg></div>Plumbing Buffer</div>
+      <div class="tool-item" data-tool="barrel"><div class="tool-icon" style="background:#185FA5"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><rect x="3" y="3" width="12" height="12" rx="2" stroke="#fff" stroke-width="1.3"/><path d="M6 7.5h6M6 10.5h6" stroke="#fff" stroke-width="1"/></svg></div>Plumbing Barrel</div>
+      <div class="tool-item" data-tool="inline_filter"><div class="tool-icon" style="background:#A8860F"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><rect x="5" y="3" width="8" height="12" rx="1.5" stroke="#fff" stroke-width="1.3"/><path d="M9 1v2M9 15v2" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/><path d="M7 7.5h4M7.8 10h2.4" stroke="#fff" stroke-width="1.1" stroke-linecap="round"/></svg></div>Plumbing Inline Filter</div>
+      <div class="tool-item" data-tool="filter_machine"><div class="tool-icon" style="background:#8A6D0B"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><rect x="5" y="3" width="8" height="12" rx="1.5" stroke="#fff" stroke-width="1.3"/><path d="M9 1v2M9 15v2" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/><path d="M13 9h4" stroke="#facc15" stroke-width="2.2" stroke-linecap="round"/></svg></div>Plumbing Filter</div>
+      <div class="tool-item" data-tool="input_port"><div class="tool-icon" style="background:#639922"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><rect x="3" y="3" width="12" height="12" rx="2" stroke="#fff" stroke-width="1.3"/><path d="M9 6v6M6.5 8.5L9 11l2.5-2.5" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>Plumbing Input</div>
+      <div class="tool-item" data-tool="output_port"><div class="tool-icon" style="background:#D85A30"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><rect x="3" y="3" width="12" height="12" rx="2" stroke="#fff" stroke-width="1.3"/><path d="M9 12V6M6.5 8.5L9 6l2.5 2.5" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>Plumbing Output</div>
+      <div class="tool-item" data-tool="drain"><div class="tool-icon" style="background:#5b6670"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><rect x="3" y="3" width="12" height="12" rx="2" stroke="#fff" stroke-width="1.3"/><path d="M6 7h6M6 9h6M6 11h6" stroke="#fff" stroke-width="1" stroke-linecap="round"/></svg></div>Plumbing Drain</div>
+      <div class="tool-item" data-tool="disposal"><div class="tool-icon" style="background:#8a3a3a"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><rect x="3" y="3" width="12" height="12" rx="2" stroke="#fff" stroke-width="1.3"/><path d="M6.5 6.5l5 5M11.5 6.5l-5 5" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/></svg></div>Plumbing Disposal</div>
+      <div class="tool-item" data-tool="pill_press"><div class="tool-icon" style="background:#4f6f8f"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><rect x="3" y="3" width="12" height="12" rx="2" stroke="#fff" stroke-width="1.3"/><ellipse cx="9" cy="9" rx="3.2" ry="1.6" transform="rotate(-35 9 9)" stroke="#fff" stroke-width="1.2"/></svg></div>Plumbing Pill Press</div>
+      <div class="tool-item" data-tool="sink"><div class="tool-icon" style="background:#6b7f8c"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><rect x="3" y="3" width="12" height="12" rx="2" stroke="#fff" stroke-width="1.3"/><path d="M6 8h6M9 8v4" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/></svg></div>Plumbing Sink</div>
+      <div class="sep"></div>
+      <div class="sub-hdr">Miscellaneous</div>
+      <div class="tool-item" data-tool="chemmaster"><div class="tool-icon" style="background:#3f7a8c"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><rect x="3" y="3" width="12" height="12" rx="2" stroke="#fff" stroke-width="1.3"/><path d="M7 6h4M8 6v3.5L6.5 12h5L10 9.5V6" stroke="#fff" stroke-width="1" stroke-linejoin="round"/></svg></div>Plumbing ChemMaster 4000</div>
+      <div class="tool-item" data-tool="hydro_tray"><div class="tool-icon" style="background:#2e8b57"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><rect x="3" y="3" width="12" height="12" rx="2" stroke="#fff" stroke-width="1.3"/><path d="M6 10h6M9 10V7M7.5 8.5L9 7l1.5 1.5" stroke="#fff" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg></div>Hydroponics Tray</div>
+      <div class="tool-item" data-tool="conveyor_belt"><div class="tool-icon" style="background:#4a5560"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><rect x="3" y="3" width="12" height="12" rx="2" stroke="#fff" stroke-width="1.3"/><path d="M6 9h6M10 7l2 2-2 2" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>Conveyor Belt</div>
+      <div class="tool-item" data-tool="industrial_grinder"><div class="tool-icon" style="background:#7a7f96"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><rect x="3" y="3" width="12" height="12" rx="2" stroke="#fff" stroke-width="1.3"/><circle cx="9" cy="9" r="2.3" stroke="#fff" stroke-width="1.1"/><path d="M9 5.5v1M9 11.5v1M5.5 9h1M11.5 9h1" stroke="#fff" stroke-width="1"/></svg></div>Industrial Grinder</div>
+      <div class="sep"></div>
+      <div class="sub-hdr">Room</div>
+      <div class="tool-item" data-tool="room_wall"><div class="tool-icon" style="background:#4a4a52;border:1.5px solid #888"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="12" height="12" fill="#4a4a52" stroke="#888" stroke-width="1.2"/><line x1="2" y1="8" x2="14" y2="8" stroke="#666" stroke-width="0.8"/><line x1="8" y1="2" x2="8" y2="14" stroke="#666" stroke-width="0.8"/></svg></div>Wall</div>
+      <div class="tool-item" data-tool="room_door"><div class="tool-icon" style="background:#6b4e2a;border:1.5px solid #a07040"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="3" y="2" width="10" height="12" fill="#6b4e2a" stroke="#a07040" stroke-width="1.2"/><rect x="9" y="7" width="2" height="2" rx="1" fill="#d4a56a"/></svg></div>Door</div>
+      <div class="tool-item" data-tool="room_glass"><div class="tool-icon" style="background:rgba(100,180,255,0.15);border:1.5px solid rgba(100,180,255,0.6)"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="12" height="12" fill="rgba(100,180,255,0.12)" stroke="rgba(100,180,255,0.7)" stroke-width="1.2"/><line x1="4" y1="4" x2="7" y2="4" stroke="rgba(200,230,255,0.6)" stroke-width="1" stroke-linecap="round"/></svg></div>Glass</div>
+      <div class="sep"></div>
+      <div class="sub-hdr">Pipes</div>
+      <div class="tool-item" data-tool="pipe_straight"><div class="tool-icon" style="background:#2C2C2A"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><path d="M2 9h14" stroke="#ccc" stroke-width="3" stroke-linecap="round"/></svg></div>Straight</div>
+      <div class="tool-item" data-tool="pipe_bend"><div class="tool-icon" style="background:#2C2C2A"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><path d="M2 9h7a2 2 0 0 0 2-2V2" stroke="#ccc" stroke-width="3" stroke-linecap="round" fill="none"/></svg></div>Bend</div>
+      <div class="tool-item" data-tool="pipe_t"><div class="tool-icon" style="background:#2C2C2A"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><path d="M2 9h14" stroke="#ccc" stroke-width="3" stroke-linecap="round"/><path d="M11 9v7" stroke="#ccc" stroke-width="3" stroke-linecap="round"/></svg></div>T Junction</div>
+      <div class="tool-item" data-tool="pipe_plus"><div class="tool-icon" style="background:#2C2C2A"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><path d="M2 9h14" stroke="#ccc" stroke-width="3" stroke-linecap="round"/><path d="M9 2v14" stroke="#ccc" stroke-width="3" stroke-linecap="round"/></svg></div>+ Junction</div>
+      <div class="tool-item" data-tool="pipe_manifold"><div class="tool-icon" style="background:#2C2C2A"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><rect x="3" y="7.5" width="12" height="3" stroke="#cbd5d8" stroke-width="1.2" fill="rgba(42,42,42,0.55)"/><path d="M5.5 7.5v3M9 7.5v3M12.5 7.5v3" stroke="#cbd5d8" stroke-width="1.4"/></svg></div>Manifold</div>
+      <div class="sep"></div>
+      <div class="tool-item" data-tool="pan"><div class="tool-icon" style="background:#444441"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><path d="M9 3v12M3 9h12" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg></div>Pan / Move</div>
+      <div class="tool-item" data-tool="eraser"><div class="tool-icon" style="background:#444441"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><path d="M3 15l4-4M13 3L5 11l2 2 8-8-2-2z" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/></svg></div>Eraser</div>
+      <div class="tool-item" data-tool="select"><div class="tool-icon" style="background:#444441"><svg width="16" height="16" viewBox="0 0 18 18" fill="none"><path d="M4 4l3 10 2-4 4-2-9-4z" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg></div>Select</div>
+    </div>
+    <div style="padding:7px;border-top:0.5px solid #2a2a3a;display:flex;flex-direction:column;gap:5px">
+      <div style="display:flex;gap:5px">
+        <button onclick="exportLayout()" style="flex:1;padding:5px;font-size:12px;border-radius:6px;border:0.5px solid #378ADD;background:#1a2a3a;color:#93c5fd;cursor:pointer">Export</button>
+        <button onclick="document.getElementById('import-file').click()" style="flex:1;padding:5px;font-size:12px;border-radius:6px;border:0.5px solid #378ADD;background:#1a2a3a;color:#93c5fd;cursor:pointer">Import</button>
+      </div>
+      <input type="file" id="import-file" accept="application/json,.json" style="display:none">
+      <button id="clear-btn" onclick="clearAll()" style="width:100%;padding:5px;font-size:12px;border-radius:6px;border:0.5px solid #2a2a3a;background:#1e1e2e;color:#94a3b8;cursor:pointer">Clear all</button>
+    </div>
+  </div>
+  <div id="canvas-wrap">
+    <div id="layer-bar">
+      <button class="lbar-btn" id="ui-toggle-btn" onclick="toggleUI()">Panels</button>
+      <button class="lbar-btn" id="color-toggle-btn" onclick="toggleColorMode()">Grey</button>
+      <button class="lbar-btn on" id="sprite-toggle-btn" onclick="toggleSprites()">Sprites</button>
+      <div class="bar-sep"></div>
+      <span style="font-size:10px;color:#555;flex-shrink:0">Lane:</span>
+      <button class="layer-btn active" data-layer="0" onclick="setLayer(0)"><span class="layer-dot" style="background:#5eead4"></span>2nd</button>
+      <button class="layer-btn" data-layer="1" onclick="setLayer(1)"><span class="layer-dot" style="background:#a78bfa"></span>1st</button>
+      <button class="layer-btn" data-layer="2" onclick="setLayer(2)"><span class="layer-dot" style="background:#fb923c"></span>3rd</button>
+      <div class="bar-sep"></div>
+      <span class="bar-hint">Space+drag=pan · Scroll=zoom · R=rotate</span>
+    </div>
+    <canvas id="grid-canvas"></canvas>
+    <div id="bottom-bar">
+      <span id="status-tool" style="color:#666">Select a tool</span>
+      <div id="zoom-btns">
+        <span style="font-size:11px;color:#555" id="zoom-label">100%</span>
+        <button class="zoom-btn" onclick="zoomBy(1.25)">+</button>
+        <button class="zoom-btn" onclick="zoomBy(0.8)">−</button>
+        <button class="zoom-btn" onclick="resetView()">⌖</button>
+      </div>
+    </div>
+  </div>
+  <div id="props-panel">
+    <div id="props-header">Properties</div>
+    <div id="props-body"><p class="empty-msg">Select an item to edit its properties.</p></div>
+  </div>
+</div>
+<script>
+const CELL=52,COLS=32,ROWS=24;
+const canvas=document.getElementById('grid-canvas');
+const wrap=document.getElementById('canvas-wrap');
+const ctx=canvas.getContext('2d');
+const LAYER_COLORS=['#5eead4','#a78bfa','#fb923c'];
+const GREY='#9aa0a6';
+const LAYER_NAMES=['Secondary','Primary','Tertiary'];
+const CORNER_PCT=[[75,25],[50,50],[25,75]];
+const LANE_PCT_X=CORNER_PCT.map(p=>p[0]);
+const LANE_PCT_Y=CORNER_PCT.map(p=>p[1]);
+const PIPE_W=5,OE=2.5;
+const PORT_OUT='#3B82F6',PORT_IN='#EF4444',PORT_SIDE='#3B82F6';
+const PORT_MIX='#22c55e';
+function portColor(role){return role==='out'?PORT_OUT:role==='side'?PORT_SIDE:role==='mix'?PORT_MIX:PORT_IN;}
+let greyMode=true;
+function laneColor(i){return greyMode?GREY:LAYER_COLORS[i];}
+const BEND_V=[['W','N'],['N','E'],['E','S'],['S','W']];
+const T_V=[['W','E','N'],['N','S','E'],['W','E','S'],['N','S','W']];
+const STR_V=[['W','E'],['N','S']];
+const PLUS_V=[['N','E','S','W']];
+const FILT_V=[['W','E'],['N','S']];
+const PIPE_V={pipe_straight:STR_V,pipe_bend:BEND_V,pipe_t:T_V,pipe_plus:PLUS_V,pipe_filter:FILT_V};
+const MAN_ORI=[['N','S'],['W','E']];
+const ROOM_TYPES=['room_wall','room_door','room_glass'];
+function isRoom(t){return ROOM_TYPES.includes(t);}
+function filterBranchDir(dirs,side){const isWE=dirs.includes('W');if(isWE)return side==='right'?'S':'N';return side==='right'?'W':'E';}
+const ALL_DIRS=['N','E','S','W'];
+const MPORT={
+  producer:{rotateSet:true,slots:['out','out','out',null]},
+  mixer:{rotateSet:true,slots:['in',null,'out',null]},
+  dispenser:{fixed:true,slots:['in','in','in','in']},
+  junction_barrel:{rotateSet:true,slots:['in','out','out','out']},
+  barrel:{rotateSet:true,slots:['in','out','out','out']},
+  inline_filter:{rotateSet:true,slots:['in',null,'out',null]},
+  filter_machine:{rotateSet:true,slots:['in','side','out',null]},
+  input_port:{fixed:true,slots:['out','out','out','out']},
+  output_port:{fixed:true,slots:['in','in','in','in']},
+  drain:{fixed:true,slots:['out','out','out','out']},
+  disposal:{rotateSet:true,slots:[null,null,'in',null]},
+  pill_press:{rotateSet:true,slots:['in','mix',null,'mix']},
+  sink:{rotateSet:true,slots:['in','in','out','in']},
+  chemmaster:{rotateSet:true,slots:['in','in','out','in']},
+  hydro_tray:{fixed:true,slots:[null,null,null,null]},
+  conveyor_belt:{fixed:true,slots:[null,null,null,null]},
+  industrial_grinder:{fixed:true,slots:['out','out','out','out']}
+};
+const MT={
+  producer:{label:'Plumbing Synthesizer',sl:'Synthesizer',color:'#1D9E75',border:'#0F6E56'},
+  mixer:{label:'Plumbing Reactor',sl:'Reactor',color:'#534AB7',border:'#3C3489'},
+  dispenser:{label:'Plumbing Smart Dispenser',sl:'Dispenser',color:'#0E8C82',border:'#085F58'},
+  junction_barrel:{label:'Plumbing Buffer',sl:'Buffer',color:'#BA7517',border:'#854F0B'},
+  barrel:{label:'Plumbing Barrel',sl:'Barrel',color:'#185FA5',border:'#0C447C'},
+  filter_machine:{label:'Plumbing Filter',sl:'Filter',color:'#7C5E10',border:'#facc15'},
+  inline_filter:{label:'Plumbing Inline Filter',sl:'Filter',color:'#A8860F',border:'#7A6208'},
+  input_port:{label:'Plumbing Input',sl:'Input',color:'#639922',border:'#3B6D11'},
+  output_port:{label:'Plumbing Output',sl:'Output',color:'#D85A30',border:'#993C1D'},
+  drain:{label:'Plumbing Drain',sl:'Drain',color:'#5b6670',border:'#3a424a'},
+  disposal:{label:'Plumbing Disposal',sl:'Disposal',color:'#8a3a3a',border:'#5a2222'},
+  pill_press:{label:'Plumbing Pill Press',sl:'Pill Press',color:'#4f6f8f',border:'#2f4a66'},
+  sink:{label:'Plumbing Sink',sl:'Sink',color:'#6b7f8c',border:'#44545e'},
+  chemmaster:{label:'Plumbing ChemMaster 4000',sl:'CM 4000',color:'#3f7a8c',border:'#27505c'},
+  hydro_tray:{label:'Hydroponics Tray',sl:'Hydro Tray',color:'#2e8b57',border:'#1d5c3a'},
+  conveyor_belt:{label:'Conveyor Belt',sl:'Belt',color:'#4a5560',border:'#2c343b'},
+  industrial_grinder:{label:'Industrial Reagent Grinder',sl:'Grinder',color:'#7a7f96',border:'#4c5066'}
+};
+function isMachine(t){return!!MT[t];}
+function isPipe(t){return t&&t.startsWith('pipe_');}
+function ck(c,r){return c+','+r;}
+function pk(k){const[c,r]=k.split(',');return{c:+c,r:+r};}
+function defPorts(type){const d=MPORT[type];if(!d)return[];return d.slots.map((role,i)=>role?{dir:ALL_DIRS[i],role,layer:1}:null).filter(Boolean);}
+function rotatePorts(m){const d=MPORT[m.type];if(!d||!d.rotateSet)return;const ord=['N','E','S','W'];m.ports.forEach(p=>{const i=ord.indexOf(p.dir);p.dir=ord[(i+1)%4];});}
+function defLanes(){return[{endA:'short',endB:'short'},{endA:'short',endB:'short'},{endA:'short',endB:'short'}];}
+let tool='select',vi=0,activeLayer=0,uiVisible=true;
+let cells={},selKey=null,selPi=null,hov=null;
+let painting=false,panning=false,spaceDown=false;
+let panStart={x:0,y:0},panOrig={x:0,y:0};
+let view={x:0,y:0,scale:1};
+const MIN_S=0.18,MAX_S=3;
+function fitCanvas(){const ww=Math.max(200,wrap.clientWidth||600);const wh=Math.max(200,(wrap.clientHeight||500)-38-32);if(canvas.width!==ww)canvas.width=ww;if(canvas.height!==wh)canvas.height=wh;canvas.style.width=ww+'px';canvas.style.height=wh+'px';}
+function toggleUI(){uiVisible=!uiVisible;document.getElementById('sidebar').classList.toggle('hidden',!uiVisible);document.getElementById('props-panel').classList.toggle('hidden',!uiVisible);setTimeout(()=>redraw(),180);}
+function toggleColorMode(){greyMode=!greyMode;document.getElementById('color-toggle-btn').classList.toggle('on',!greyMode);document.getElementById('color-toggle-btn').textContent=greyMode?'Grey':'Color';redraw();}
+function resetView(){view.scale=1;view.x=0;view.y=0;updateZL();redraw();}
+function updateZL(){document.getElementById('zoom-label').textContent=Math.round(view.scale*100)+'%';}
+function zoomBy(f,cx,cy){const ns=Math.max(MIN_S,Math.min(MAX_S,view.scale*f));const r=ns/view.scale;const pcx=cx??canvas.width/2,pcy=cy??canvas.height/2;view.x=pcx-(pcx-view.x)*r;view.y=pcy-(pcy-view.y)*r;view.scale=ns;updateZL();redraw();}
+function c2g(px,py){return{c:Math.floor((px-view.x)/(CELL*view.scale)),r:Math.floor((py-view.y)/(CELL*view.scale))};}
+function setLayer(n){activeLayer=n;document.querySelectorAll('.layer-btn').forEach(b=>b.classList.toggle('active',+b.dataset.layer===n));}
+let gRot=0;
+function ghostMachine(t){const m={type:t,chemName:'',inputs:'',note:'',ports:defPorts(t)};const d=MPORT[t];if(d&&d.rotateSet)for(let i=0;i<gRot;i++)rotatePorts(m);if(t==='conveyor_belt')m.facing=['N','E','S','W'][(2+gRot)%4];return m;}
+function setTool(t){tool=t;vi=0;gRot=0;document.querySelectorAll('.tool-item').forEach(el=>el.classList.toggle('selected',el.dataset.tool===t));const names={producer:'Plumbing Synthesizer',mixer:'Plumbing Reactor',dispenser:'Plumbing Smart Dispenser',junction_barrel:'Plumbing Buffer',barrel:'Plumbing Barrel',inline_filter:'Plumbing Inline Filter',filter_machine:'Plumbing Filter',input_port:'Plumbing Input',output_port:'Plumbing Output',drain:'Plumbing Drain',disposal:'Plumbing Disposal',pill_press:'Plumbing Pill Press',sink:'Plumbing Sink',chemmaster:'Plumbing ChemMaster 4000',hydro_tray:'Hydroponics Tray',conveyor_belt:'Conveyor Belt',industrial_grinder:'Industrial Reagent Grinder',pipe_straight:'Straight',pipe_bend:'Bend',pipe_t:'T Junction',pipe_plus:'+ Junction',pipe_manifold:'Manifold',pipe_filter:'Plumbing Filter',room_wall:'Wall',room_door:'Door',room_glass:'Glass',eraser:'Eraser',select:'Select',pan:'Pan'};document.getElementById('status-tool').textContent=names[t]||t;canvas.style.cursor=t==='pan'?'grab':'crosshair';if(t!=='select'){selKey=null;selPi=null;renderProps();}}
+document.querySelectorAll('.tool-item').forEach(el=>el.addEventListener('click',()=>setTool(el.dataset.tool)));
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')return;
+  if(e.code==='Space'){spaceDown=true;canvas.style.cursor='grab';e.preventDefault();}
+  if(e.key==='r'||e.key==='R'){if(tool==='pipe_manifold'){vi=(vi+1)%MAN_ORI.length;redraw();}else if(isPipe(tool)){const v=PIPE_V[tool];if(v){vi=(vi+1)%v.length;redraw();}}else if(isMachine(tool)){gRot=(gRot+1)%4;redraw();}}
+  if(e.key==='Escape')setTool('select');
+  if((e.key==='Delete'||e.key==='Backspace')&&selKey){if(selPi!=null)delPiece(selKey,selPi);else delAll(selKey);selKey=null;selPi=null;renderProps();redraw();}
+  if(e.key==='1')setLayer(0);if(e.key==='2')setLayer(1);if(e.key==='3')setLayer(2);
+});
+document.addEventListener('keyup',e=>{if(e.code==='Space'){spaceDown=false;canvas.style.cursor=tool==='pan'?'grab':'crosshair';}});
+canvas.addEventListener('wheel',e=>{e.preventDefault();const rect=canvas.getBoundingClientRect();zoomBy(e.deltaY<0?1.12:1/1.12,e.clientX-rect.left,e.clientY-rect.top);},{passive:false});
+canvas.addEventListener('mousedown',e=>{const rect=canvas.getBoundingClientRect();const px=e.clientX-rect.left,py=e.clientY-rect.top;if(e.button===1||spaceDown||tool==='pan'){panning=true;panStart={x:px,y:py};panOrig={x:view.x,y:view.y};canvas.style.cursor='grabbing';e.preventDefault();return;}painting=true;const{c,r}=c2g(px,py);if(tool==='select'){const k=ck(c,r);const cell=cells[k];if(cell){selKey=cell.anchor||k;selPi=null;}else{selKey=null;selPi=null;}renderProps();redraw();return;}placeItem(c,r);});
+canvas.addEventListener('mousemove',e=>{const rect=canvas.getBoundingClientRect();const px=e.clientX-rect.left,py=e.clientY-rect.top;if(panning){view.x=panOrig.x+(px-panStart.x);view.y=panOrig.y+(py-panStart.y);redraw();return;}const{c,r}=c2g(px,py);hov={c,r};if(painting&&(tool==='eraser'||isPipe(tool)||isRoom(tool)))placeItem(c,r);redraw();});
+canvas.addEventListener('mouseup',()=>{if(panning){panning=false;canvas.style.cursor=spaceDown||tool==='pan'?'grab':'crosshair';}painting=false;});
+canvas.addEventListener('mouseleave',()=>{hov=null;painting=false;panning=false;redraw();});
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+function ensureTile(k){if(!cells[k])cells[k]={anchor:k,isAnchor:true,machine:null,pieces:[],room:null};return cells[k];}
+function delAll(key){const cell=cells[key];if(!cell)return;delete cells[cell.anchor||key];}
+function delMachine(key){const cell=cells[key];if(!cell)return;cell.machine=null;if(!cell.pieces||!cell.pieces.length)delete cells[key];}
+function delPiece(key,idx){const cell=cells[key];if(!cell||!cell.pieces)return;cell.pieces.splice(idx,1);if(!cell.pieces.length&&!cell.machine&&!cell.room)delete cells[key];}
+function delRoom(key){const cell=cells[key];if(!cell)return;cell.room=null;if(!cell.machine&&(!cell.pieces||!cell.pieces.length))delete cells[key];}
+function canPlace(c,r){return c>=0&&r>=0&&c<COLS&&r<ROWS;}
+function placeItem(c,r){
+  if(!canPlace(c,r))return;const k=ck(c,r);
+  if(tool==='eraser'){const cell=cells[k];if(cell)delAll(cell.anchor||k);redraw();return;}
+  if(tool==='select'||tool==='pan')return;
+  if(isRoom(tool)){const cell=ensureTile(k);cell.room=tool;redraw();return;}
+  if(isMachine(tool)){const cell=ensureTile(k);const gm=ghostMachine(tool);cell.machine={type:tool,chemName:'',inputs:'',note:'',ports:gm.ports};if(gm.facing)cell.machine.facing=gm.facing;}
+  else if(tool==='pipe_manifold'){const dirs=MAN_ORI[vi];const cell=ensureTile(k);if(!cell.pieces.some(p=>p.type==='pipe_manifold'))cell.pieces.push({type:'pipe_manifold',dirs,lanes:defLanes()});}
+  else if(tool==='pipe_filter'){const dirs=PIPE_V[tool][vi];const cell=ensureTile(k);if(!cell.pieces.some(p=>p.layer===activeLayer&&p.type===tool&&p.dirs.join('')===dirs.join('')))cell.pieces.push({type:tool,dirs,layer:activeLayer,side:'right',chemName:''});}
+  else if(isPipe(tool)){const dirs=PIPE_V[tool][vi];const cell=ensureTile(k);if(!cell.pieces.some(p=>p.layer===activeLayer&&p.type===tool&&p.dirs.join('')===dirs.join('')))cell.pieces.push({type:tool,dirs,layer:activeLayer});}
+  redraw();
+}
+function drawGrid(){ctx.fillStyle='#12121a';ctx.fillRect(0,0,canvas.width,canvas.height);const s=CELL*view.scale;const gc=Math.max(0,Math.floor(-view.x/s)-1),gc2=Math.min(COLS,Math.ceil((canvas.width-view.x)/s)+1);const gr=Math.max(0,Math.floor(-view.y/s)-1),gr2=Math.min(ROWS,Math.ceil((canvas.height-view.y)/s)+1);ctx.strokeStyle='rgba(255,255,255,0.07)';ctx.lineWidth=0.5;for(let c=gc;c<=gc2;c++){const x=view.x+c*s;ctx.beginPath();ctx.moveTo(x,view.y+gr*s);ctx.lineTo(x,view.y+gr2*s);ctx.stroke();}for(let rr=gr;rr<=gr2;rr++){const y=view.y+rr*s;ctx.beginPath();ctx.moveTo(view.x+gc*s,y);ctx.lineTo(view.x+gc2*s,y);ctx.stroke();}ctx.strokeStyle='rgba(255,255,255,0.16)';ctx.lineWidth=1;ctx.strokeRect(view.x,view.y,COLS*s,ROWS*s);}
+function drawRoomTile(c,r,type){const s=CELL*view.scale,wx=view.x+c*s,wy=view.y+r*s;if(type==='room_wall'){ctx.fillStyle='rgba(74,74,82,0.92)';ctx.fillRect(wx,wy,s,s);ctx.strokeStyle='rgba(100,100,110,0.5)';ctx.lineWidth=0.5;ctx.beginPath();ctx.moveTo(wx,wy+s/2);ctx.lineTo(wx+s,wy+s/2);ctx.stroke();ctx.beginPath();ctx.moveTo(wx+s/2,wy);ctx.lineTo(wx+s/2,wy+s);ctx.stroke();ctx.strokeStyle='rgba(90,90,100,0.6)';ctx.lineWidth=1;ctx.strokeRect(wx,wy,s,s);}else if(type==='room_door'){ctx.fillStyle='rgba(107,78,42,0.9)';ctx.fillRect(wx,wy,s,s);const dw=s*0.55,dh=s*0.78;const dx=wx+(s-dw)/2,dy=wy+(s-dh);ctx.fillStyle='rgba(130,95,50,0.95)';ctx.fillRect(dx,dy,dw,dh);ctx.strokeStyle='rgba(160,115,64,0.8)';ctx.lineWidth=1;ctx.strokeRect(dx,dy,dw,dh);const kr=Math.max(1.5,2.5*view.scale);ctx.fillStyle='rgba(212,165,106,0.9)';ctx.beginPath();ctx.arc(dx+dw*0.8,dy+dh*0.55,kr,0,Math.PI*2);ctx.fill();ctx.strokeStyle='rgba(90,70,40,0.5)';ctx.lineWidth=1;ctx.strokeRect(wx,wy,s,s);}else if(type==='room_glass'){ctx.fillStyle='rgba(100,180,255,0.08)';ctx.fillRect(wx,wy,s,s);ctx.strokeStyle='rgba(100,180,255,0.55)';ctx.lineWidth=1.5;ctx.strokeRect(wx+1,wy+1,s-2,s-2);ctx.strokeStyle='rgba(200,230,255,0.3)';ctx.lineWidth=Math.max(0.5,0.8*view.scale);ctx.beginPath();ctx.moveTo(wx+s*0.2,wy+s*0.2);ctx.lineTo(wx+s*0.45,wy+s*0.2);ctx.stroke();ctx.beginPath();ctx.moveTo(wx+s*0.2,wy+s*0.4);ctx.lineTo(wx+s*0.38,wy+s*0.4);ctx.stroke();}}
+function sp(pts,color,lw){ctx.strokeStyle=color;ctx.lineWidth=lw;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1]);ctx.stroke();}
+function pSegs(sz,type,dirs,li){const h=sz/2;if(type==='pipe_straight'){if(dirs.includes('W')){const o=(LANE_PCT_Y[li]/100)*sz-h;return[[[-h,o],[h,o]]];}const o=(LANE_PCT_X[li]/100)*sz-h;return[[[o,-h],[o,h]]];}const[px,py]=CORNER_PCT[li];const cx=(px/100)*sz-h,cy=(py/100)*sz-h;const seg={W:[[-h,cy],[cx,cy]],E:[[h,cy],[cx,cy]],N:[[cx,-h],[cx,cy]],S:[[cx,h],[cx,cy]]};return dirs.map(d=>seg[d]);}
+function drawPiece(sz,type,dirs,li,color,lw,oe){const s=pSegs(sz,type,dirs,li);s.forEach(g=>sp(g,'#000',lw+oe*2));s.forEach(g=>sp(g,color,lw));}
+function drawFilter(sz,dirs,li,side,color,lw,oe){const h=sz/2;const[px,py]=CORNER_PCT[li];const cx=(px/100)*sz-h,cy=(py/100)*sz-h;const isWE=dirs.includes('W');const main=isWE?[[-h,cy],[h,cy]]:[[cx,-h],[cx,h]];sp(main,'#000',lw+oe*2);sp(main,color,lw);const bd=filterBranchDir(dirs,side);const bt={N:[cx,-h],E:[h,cy],S:[cx,h],W:[-h,cy]}[bd];sp([[cx,cy],bt],'#000',lw+oe*2);sp([[cx,cy],bt],'#facc15',lw);const hs=Math.max(5,sz*0.16);ctx.save();ctx.fillStyle='#1a1a1a';ctx.strokeStyle='#facc15';ctx.lineWidth=Math.max(1,1.4*view.scale);ctx.beginPath();ctx.rect(cx-hs/2,cy-hs/2,hs,hs);ctx.fill();ctx.stroke();ctx.restore();}
+function drawManifold(sz,dirs,lanes,lw,oe){const h=sz/2,isNS=dirs.includes('N');const short=h/3,rHL=h*0.62,rHS=h*0.13;lanes.forEach((lane,li)=>{const color=laneColor(li);const pos=isNS?(LANE_PCT_X[li]/100)*sz-h:(LANE_PCT_Y[li]/100)*sz-h;const rA=lane.endA==='long'?h:short,rB=lane.endB==='long'?h:short;const seg=isNS?[[pos,-rA],[pos,rB]]:[[-rA,pos],[rB,pos]];sp(seg,'#000',lw+oe*2-2);sp(seg,color,lw-1);});ctx.save();ctx.fillStyle='rgba(42,42,42,0.55)';ctx.strokeStyle='rgba(203,213,216,0.9)';ctx.lineWidth=Math.max(1,1.4*view.scale);ctx.beginPath();if(isNS)ctx.rect(-rHL,-rHS,rHL*2,rHS*2);else ctx.rect(-rHS,-rHL,rHS*2,rHL*2);ctx.fill();ctx.stroke();ctx.restore();}
+function drawPipes(c,r,cell){const s=CELL*view.scale,wx=view.x+c*s,wy=view.y+r*s;const lw=Math.max(1.5,PIPE_W*view.scale),oe=Math.max(0.8,OE*view.scale);ctx.save();ctx.translate(wx+s/2,wy+s/2);(cell.pieces||[]).forEach(p=>{if(p.type==='pipe_manifold'){drawManifold(s,p.dirs,p.lanes,lw,oe);return;}const color=laneColor(p.layer);if(p.type==='pipe_filter')drawFilter(s,p.dirs,p.layer,p.side||'right',color,lw,oe);else drawPiece(s,p.type,p.dirs,p.layer,color,lw,oe);});ctx.restore();}
+function drawPorts(c,r,cell){const m=cell.machine,s=CELL*view.scale,wx=view.x+c*s,wy=view.y+r*s;const bp=8*view.scale,h=s/2;ctx.save();ctx.translate(wx+s/2,wy+s/2);(m.ports||[]).forEach(p=>{const color=portColor(p.role);const lw=Math.max(2,5*view.scale);let seg;if(p.dir==='N'){const ox=(LANE_PCT_X[p.layer]/100)*s-h;seg=[[ox,-h],[ox,-h+bp]];}else if(p.dir==='S'){const ox=(LANE_PCT_X[p.layer]/100)*s-h;seg=[[ox,h],[ox,h-bp]];}else if(p.dir==='E'){const oy=(LANE_PCT_Y[p.layer]/100)*s-h;seg=[[h,oy],[h-bp,oy]];}else{const oy=(LANE_PCT_Y[p.layer]/100)*s-h;seg=[[-h,oy],[-h+bp,oy]];}sp(seg,'#000',lw+2);sp(seg,color,lw);});ctx.restore();}
+/* Sprites: Starlight plumbers.rsi (CC-BY-SA-3.0, TGStation). Atlas (const ATLAS) is in the last <script> at end of file; do not view it. 32px frames; multi-dir sets are S,N,E,W */
+const SPR_BASE={synthesizer:0,reaction_chamber:1,buffer_tank:2,tank:3,pipe_input:4,pipe_output:5,filter_inline:6,filter:10,filterF:14,dispenser:18,drain:19,disposal:20,pill_press:21,sink:22,chemmaster:26,hydro_tray:27,belt:28,industrial_grinder:32};
+const SPR_MULTI={belt:1,sink:1,filter_inline:1,filter:1,filterF:1};
+const SPR_DIR={S:0,N:1,E:2,W:3};
+const SPR_OPP={N:'S',S:'N',E:'W',W:'E'};
+const SPR_MAP={producer:'synthesizer',mixer:'reaction_chamber',junction_barrel:'buffer_tank',barrel:'tank',input_port:'pipe_input',output_port:'pipe_output',dispenser:'dispenser',drain:'drain',disposal:'disposal',pill_press:'pill_press',sink:'sink',chemmaster:'chemmaster',hydro_tray:'hydro_tray',conveyor_belt:'belt',industrial_grinder:'industrial_grinder'};
+let spriteAtlas=null,spritesOn=true;
+function loadSprites(){const im=new Image();im.onload=()=>{spriteAtlas=im;redraw();};im.src=ATLAS;}
+function portDirOf(m,role){const p=(m.ports||[]).find(p=>p.role===role);return p?p.dir:null;}
+function spriteFor(m){let name=SPR_MAP[m.type],d='S';if(m.type==='sink'){d=portDirOf(m,'out')||'S';}else if(m.type==='conveyor_belt'){d=m.facing||'S';}else if(m.type==='inline_filter'){name='filter_inline';d=portDirOf(m,'out')||'S';}else if(m.type==='filter_machine'){const o=portDirOf(m,'out')||'S',sd=portDirOf(m,'side')||'E',ord=['N','E','S','W'];const right=(ord.indexOf(sd)-ord.indexOf(o)+4)%4===1;/* 'filter': side on right of flow, frame=flow dir. 'filterF': side on left, frame=opposite of flow dir */name=right?'filter':'filterF';d=right?o:SPR_OPP[o];}if(!name||!spriteAtlas)return null;return SPR_BASE[name]+(SPR_MULTI[name]?SPR_DIR[d]:0);}
+function pillTop(m){if(m.type!=='pill_press'||m.split===undefined||m.split==='')return'';const a=Math.round(+m.split);if(!isFinite(a))return'';const x=Math.max(0,Math.min(100,a));return x+'% '+(100-x)+'%';}
+function pillMid(m){if(m.type!=='pill_press'||!m.unit)return'';const u=String(m.unit).trim();return/^\d+(\.\d+)?$/.test(u)?u+'u':u;}
+function tag(txt,cx,cy,maxw,fs){ctx.save();ctx.font='500 '+fs+'px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';const tw=Math.min(ctx.measureText(txt).width,maxw);ctx.fillStyle='rgba(10,10,18,0.78)';ctx.fillRect(cx-tw/2-2,cy-fs*0.65,tw+4,fs*1.3);ctx.fillStyle='#fff';ctx.fillText(txt,cx,cy,maxw);ctx.restore();}
+function drawTags(m,wx,wy,s,pad,chem){if(view.scale<=0.4)return;const fs=Math.max(6,8.5*view.scale),w=s-pad*2-2,cx=wx+s/2,t=pillTop(m),u=pillMid(m);if(t)tag(t,cx,wy+pad+fs*0.75,w,Math.max(5.5,7.5*view.scale));if(u)tag(u,cx,wy+s/2,w,fs);if(chem&&m.chemName)tag(m.chemName,cx,wy+s-pad-fs*0.72,w,fs);}
+function toggleSprites(){spritesOn=!spritesOn;document.getElementById('sprite-toggle-btn').classList.toggle('on',spritesOn);redraw();}
+function drawMachine(c,r,cell){const m=cell.machine;if(!m)return;const mt=MT[m.type];if(!mt)return;const s=CELL*view.scale,wx=view.x+c*s,wy=view.y+r*s,pad=9*view.scale;if(spritesOn){const fr=spriteFor(m);if(fr!=null){ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(spriteAtlas,fr*32,0,32,32,wx+pad,wy+pad,s-pad*2,s-pad*2);ctx.restore();drawTags(m,wx,wy,s,pad,true);return;}}ctx.fillStyle=mt.color;ctx.beginPath();ctx.roundRect(wx+pad,wy+pad,s-pad*2,s-pad*2,4*view.scale);ctx.fill();ctx.strokeStyle=mt.border;ctx.lineWidth=1.5*view.scale;ctx.stroke();if(view.scale>0.4){ctx.fillStyle='#fff';const fs=Math.max(6,8.5*view.scale);ctx.font='500 '+fs+'px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';const lines=[mt.sl,m.chemName||''].filter(Boolean);const lh=fs*1.2,cy=wy+s/2;const sy=cy-(lines.length-1)*lh/2;lines.forEach((ln,i)=>ctx.fillText(ln,wx+s/2,sy+i*lh,s-pad*2-6));}drawTags(m,wx,wy,s,pad,false);}
+function drawCell(k){const cell=cells[k];if(!cell||!cell.isAnchor)return;const{c,r}=pk(k);if(cell.room)drawRoomTile(c,r,cell.room);if(cell.pieces&&cell.pieces.length)drawPipes(c,r,cell);if(cell.machine){drawPorts(c,r,cell);drawMachine(c,r,cell);}const s=CELL*view.scale,wx=view.x+c*s,wy=view.y+r*s;if(selKey===k){if(cell.machine&&selPi==null){const pad=9*view.scale;ctx.strokeStyle='rgba(255,255,255,0.7)';ctx.lineWidth=2;ctx.setLineDash([4,3]);ctx.beginPath();ctx.roundRect(wx+pad,wy+pad,s-pad*2,s-pad*2,4*view.scale);ctx.stroke();ctx.setLineDash([]);}else if(!cell.machine){ctx.strokeStyle='rgba(255,255,255,0.35)';ctx.lineWidth=1;ctx.setLineDash([3,2]);ctx.strokeRect(wx+1,wy+1,s-2,s-2);ctx.setLineDash([]);}}}
+function drawHover(){if(!hov||panning||tool==='select'||tool==='pan')return;const{c,r}=hov;if(c<0||r<0||c>=COLS||r>=ROWS)return;const s=CELL*view.scale,wx=view.x+c*s,wy=view.y+r*s;if(isRoom(tool)){ctx.save();ctx.globalAlpha=0.5;drawRoomTile(c,r,tool);ctx.globalAlpha=1;ctx.restore();}else if(isMachine(tool)){const mt=MT[tool],pad=9*view.scale,gm=ghostMachine(tool);ctx.save();ctx.globalAlpha=0.6;const gc={machine:gm};drawPorts(c,r,gc);drawMachine(c,r,gc);ctx.globalAlpha=1;ctx.strokeStyle=mt.border+'99';ctx.lineWidth=1.5;ctx.setLineDash([3,2]);ctx.beginPath();ctx.roundRect(wx+pad,wy+pad,s-pad*2,s-pad*2,4*view.scale);ctx.stroke();ctx.setLineDash([]);ctx.restore();}else if(tool==='pipe_manifold'){ctx.fillStyle='rgba(255,255,255,0.03)';ctx.fillRect(wx,wy,s,s);ctx.save();ctx.translate(wx+s/2,wy+s/2);drawManifold(s,MAN_ORI[vi],defLanes(),Math.max(1.5,PIPE_W*view.scale),Math.max(0.8,OE*view.scale)*0.5);ctx.restore();}else if(isPipe(tool)){ctx.fillStyle='rgba(255,255,255,0.03)';ctx.fillRect(wx,wy,s,s);const dirs=PIPE_V[tool][vi];const color=laneColor(activeLayer);const lw=Math.max(1.5,PIPE_W*view.scale),oe=Math.max(0.8,OE*view.scale)*0.5;ctx.save();ctx.translate(wx+s/2,wy+s/2);if(tool==='pipe_filter')drawFilter(s,dirs,activeLayer,'right',color,lw,oe);else drawPiece(s,tool,dirs,activeLayer,color,lw,oe);ctx.restore();}else if(tool==='eraser'){ctx.fillStyle='rgba(255,60,60,0.1)';ctx.fillRect(wx,wy,s,s);}}
+function redraw(){fitCanvas();ctx.clearRect(0,0,canvas.width,canvas.height);drawGrid();Object.keys(cells).forEach(k=>drawCell(k));drawHover();}
+const SYN_CHEMS=['Carbon','Oxygen','Sugar','Silicon','Phosphorus','Hydrogen','Copper','Iron'];
+const RN={in:'In',out:'Out',side:'Side',mix:'Mix'};
+function renderProps(){const body=document.getElementById('props-body');if(!selKey){body.innerHTML='<p class="empty-msg">Select an item to edit its properties.</p>';return;}const cell=cells[selKey];if(!cell){body.innerHTML='<p class="empty-msg">Select an item to edit its properties.</p>';return;}let html='';if(cell.room){const rn={room_wall:'Wall',room_door:'Door',room_glass:'Glass'};html+='<div class="prop-row"><span class="prop-label">Room block</span><span style="font-size:12px;font-weight:500;color:#e2e8f0">'+(rn[cell.room]||cell.room)+'</span></div>';html+='<button class="del-btn" onclick="delRoomW(\''+selKey+'\')">Remove ×</button><div class="sep"></div>';}if(cell.machine){const m=cell.machine,mt=MT[m.type],def=MPORT[m.type];html+='<div class="prop-row"><span class="prop-label">Machine</span><span style="font-size:12px;font-weight:500;color:#e2e8f0">'+mt.label+'</span></div>';if(m.type==='producer'){const cur=m.chemName||'',opts=SYN_CHEMS.includes(cur)||!cur?SYN_CHEMS:[cur].concat(SYN_CHEMS);html+='<div class="prop-row"><span class="prop-label">Chemical</span><select class="prop-input" id="p-chem"><option value="">(none)</option>'+opts.map(c=>'<option'+(c===cur?' selected':'')+'>'+c+'</option>').join('')+'</select></div>';}else if(m.type==='mixer'){html+='<div class="prop-row"><span class="prop-label">Output</span><input class="prop-input" id="p-chem" type="text" value="'+(m.chemName||'')+'" placeholder="e.g. Reagent X"/></div>';html+='<div class="prop-row"><span class="prop-label">Inputs</span><input class="prop-input" id="p-inputs" type="text" value="'+(m.inputs||'')+'" placeholder="e.g. A + B"/></div>';}else if(m.type==='dispenser')html+='<div class="prop-row"><span class="prop-label">Chemical</span><input class="prop-input" id="p-chem" type="text" value="'+(m.chemName||'')+'" placeholder="e.g. Reagent X"/></div>';else if(m.type==='input_port')html+='<div class="prop-row"><span class="prop-label">Chemical added</span><input class="prop-input" id="p-chem" type="text" value="'+(m.chemName||'')+'" placeholder="e.g. Water"/></div>';else if(m.type==='output_port')html+='<div class="prop-row"><span class="prop-label">Output label</span><input class="prop-input" id="p-chem" type="text" value="'+(m.chemName||'')+'" placeholder="e.g. To Engine"/></div>';else if(m.type==='inline_filter'||m.type==='filter_machine')html+='<div class="prop-row"><span class="prop-label">Filtered chem</span><input class="prop-input" id="p-chem" type="text" value="'+(m.chemName||'')+'" placeholder="e.g. Impurity X"/></div>';else html+='<div class="prop-row"><span class="prop-label">Label</span><input class="prop-input" id="p-chem" type="text" value="'+(m.chemName||'')+'" placeholder="Label..."/></div>';if(m.type==='conveyor_belt')html+='<button class="rotate-btn" onclick="rotBelt(\''+selKey+'\')">Rotate belt (facing '+(m.facing||'S')+')</button>';
+if(m.type==='pill_press')html+='<div class="prop-row"><span class="prop-label">Mix split % (other = 100 − it)</span><input class="prop-input" id="p-split" type="number" min="0" max="100" step="1" value="'+(m.split||'')+'" placeholder="e.g. 25 → 25% 75%"/></div><div class="prop-row"><span class="prop-label">Unit</span><input class="prop-input" id="p-unit" type="text" value="'+(m.unit||'')+'" placeholder="e.g. 5 → 5u"/></div>';if(def&&def.rotateSet)html+='<button class="rotate-btn" onclick="rotM(\''+selKey+'\')">Rotate ports</button>';if(m.type==='filter_machine')html+='<button class="rotate-btn" onclick="flipSide(\''+selKey+'\')">Flip side port</button>';if(m.ports&&m.ports.length){html+='<div class="prop-row" style="margin-top:4px"><span class="prop-label">Ports</span></div>';m.ports.forEach((p,i)=>{const color=portColor(p.role);html+='<div class="port-row"><span class="port-dot" style="background:'+color+'"></span><span style="width:40px">'+p.dir+' '+RN[p.role]+'</span><select class="prop-select" data-port="'+i+'">'+LAYER_NAMES.map((ln,li)=>'<option value="'+li+'"'+(p.layer===li?' selected':'')+'>'+ln+'</option>').join('')+'</select></div>';});}html+='<div class="sep"></div><div class="prop-row"><span class="prop-label">Note</span><textarea class="prop-input" id="p-note" rows="2" style="resize:vertical" placeholder="Optional...">'+(m.note||'')+'</textarea></div>';html+='<button class="del-btn" onclick="delMW(\''+selKey+'\')">Remove machine ×</button><div class="sep"></div>';}const pieces=cell.pieces||[];if(pieces.length){const pn={pipe_straight:'Straight',pipe_bend:'Bend',pipe_t:'T junc',pipe_plus:'+ junc',pipe_manifold:'Manifold',pipe_filter:'Filter'};html+='<div class="prop-row"><span class="prop-label">Pipes ('+pieces.length+')'+(cell.machine?' — under machine':'')+'</span></div>';pieces.forEach((p,i)=>{if(p.type==='pipe_manifold'){const isNS=p.dirs.includes('N'),oL=isNS?'N-S':'W-E',eA=isNS?'N end':'W end',eB=isNS?'S end':'E end';html+='<div class="piece-row"><span class="piece-dot" style="background:#cbd5d8"></span><span style="flex:1">Manifold ('+oL+')</span><button class="x-btn" data-dp="'+i+'">×</button></div>';html+='<button class="rotate-btn" data-fm="'+i+'" style="margin-bottom:4px">Flip orientation</button>';p.lanes.forEach((lane,li)=>{html+='<div class="lane-stub-block"><div class="lane-stub-head"><span class="piece-dot" style="background:'+LAYER_COLORS[li]+'"></span>'+LAYER_NAMES[li]+'</div>';html+='<div class="prop-label">'+eA+'</div><div class="end-toggle-row"><button class="end-btn '+(lane.endA==='short'?'active':'')+'" data-m="'+i+'" data-l="'+li+'" data-e="endA" data-v="short">Short</button><button class="end-btn '+(lane.endA==='long'?'active':'')+'" data-m="'+i+'" data-l="'+li+'" data-e="endA" data-v="long">Long</button></div>';html+='<div class="prop-label">'+eB+'</div><div class="end-toggle-row"><button class="end-btn '+(lane.endB==='short'?'active':'')+'" data-m="'+i+'" data-l="'+li+'" data-e="endB" data-v="short">Short</button><button class="end-btn '+(lane.endB==='long'?'active':'')+'" data-m="'+i+'" data-l="'+li+'" data-e="endB" data-v="long">Long</button></div></div>';});return;}const dc=p.type==='pipe_filter'?'#facc15':LAYER_COLORS[p.layer];html+='<div class="piece-row"><span class="piece-dot" style="background:'+dc+'"></span><span style="flex:1">'+LAYER_NAMES[p.layer][0]+': '+(pn[p.type]||p.type)+' ('+p.dirs.join('')+')</span><button class="x-btn" data-dp="'+i+'">×</button></div>';if(p.type==='pipe_filter'){html+='<div class="prop-row" style="margin-left:4px"><span class="prop-label">Filtered chem</span><input class="prop-input" data-pp="'+i+'" data-f="chemName" type="text" value="'+(p.chemName||'')+'" placeholder="e.g. Impurity X"/></div>';html+='<div class="prop-row" style="margin-left:4px"><span class="prop-label">Output side</span><div class="side-toggle"><button class="side-btn '+(p.side==='left'?'active':'')+'" data-pp="'+i+'" data-s="left">Left</button><button class="side-btn '+(p.side==='right'||!p.side?'active':'')+'" data-pp="'+i+'" data-s="right">Right</button></div></div>';}});}else if(cell.machine){html+='<p class="empty-msg">No pipes here.</p>';}body.innerHTML=html;const ci=document.getElementById('p-chem');if(ci)ci.addEventListener('input',e=>{cells[selKey].machine.chemName=e.target.value;redraw();});const ii=document.getElementById('p-inputs');if(ii)ii.addEventListener('input',e=>{cells[selKey].machine.inputs=e.target.value;});[['p-split','split'],['p-unit','unit']].forEach(([id,f])=>{const el=document.getElementById(id);if(el)el.addEventListener('input',e=>{cells[selKey].machine[f]=e.target.value;redraw();});});
+const ni=document.getElementById('p-note');if(ni)ni.addEventListener('input',e=>{cells[selKey].machine.note=e.target.value;});body.querySelectorAll('input[data-pp]').forEach(el=>el.addEventListener('input',e=>{const idx=+e.target.dataset.pp,f=e.target.dataset.f;cell.pieces[idx][f]=e.target.value;redraw();}));body.querySelectorAll('button[data-s]').forEach(b=>b.addEventListener('click',e=>{const idx=+e.target.dataset.pp,s=e.target.dataset.s;cell.pieces[idx].side=s;renderProps();redraw();}));body.querySelectorAll('select[data-port]').forEach(s=>s.addEventListener('change',e=>{const idx=+e.target.dataset.port;cell.machine.ports[idx].layer=+e.target.value;redraw();}));body.querySelectorAll('button[data-dp]').forEach(b=>b.addEventListener('click',e=>{const idx=+e.target.dataset.dp;delPiece(selKey,idx);if(!cells[selKey])selKey=null;renderProps();redraw();}));body.querySelectorAll('button[data-m]').forEach(b=>b.addEventListener('click',e=>{const bt=e.target.closest('button');const idx=+bt.dataset.m,li=+bt.dataset.l,end=bt.dataset.e,val=bt.dataset.v;cell.pieces[idx].lanes[li][end]=val;renderProps();redraw();}));body.querySelectorAll('button[data-fm]').forEach(b=>b.addEventListener('click',e=>{const idx=+e.target.dataset.fm;const pc=cell.pieces[idx];pc.dirs=pc.dirs.includes('N')?['W','E']:['N','S'];renderProps();redraw();}));}
+window.delMW=function(key){delMachine(key);if(!cells[key])selKey=null;renderProps();redraw();};
+window.delRoomW=function(key){delRoom(key);if(!cells[key])selKey=null;renderProps();redraw();};
+window.flipSide=function(key){const cell=cells[key];if(!cell||!cell.machine)return;const ord=['N','E','S','W'];cell.machine.ports.forEach(p=>{if(p.role==='side')p.dir=ord[(ord.indexOf(p.dir)+2)%4];});renderProps();redraw();};
+window.rotBelt=function(key){const cell=cells[key];if(!cell||!cell.machine)return;const o=['N','E','S','W'];cell.machine.facing=o[(o.indexOf(cell.machine.facing||'S')+1)%4];renderProps();redraw();};
+window.rotM=function(key){const cell=cells[key];if(!cell||!cell.machine)return;rotatePorts(cell.machine);renderProps();redraw();};
+let clearT=null;
+function resetClear(){const b=document.getElementById('clear-btn');delete b.dataset.arm;b.textContent='Clear all';b.style.color='#94a3b8';b.style.borderColor='#2a2a3a';}
+function say(msg){const el=document.getElementById('status-tool'),prev=el.textContent;el.textContent=msg;setTimeout(()=>{if(el.textContent===msg)el.textContent=prev;},3000);}
+function clearAll(){const b=document.getElementById('clear-btn');if(!b.dataset.arm){b.dataset.arm='1';b.textContent='Click again to confirm';b.style.color='#f87171';b.style.borderColor='#a32d2d';clearTimeout(clearT);clearT=setTimeout(resetClear,3000);return;}clearTimeout(clearT);resetClear();Object.keys(cells).forEach(k=>delete cells[k]);selKey=null;selPi=null;renderProps();redraw();}
+function exportLayout(){const data={format:'plumbing-visualizer',version:1,cols:COLS,rows:ROWS,exportedAt:new Date().toISOString(),cells:cells};const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');const ts=new Date().toISOString().replace(/[:.]/g,'-');a.href=url;a.download='plumbing-layout-'+ts+'.json';document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);}
+function importLayout(file){const reader=new FileReader();reader.onload=function(e){let data;try{data=JSON.parse(e.target.result);}catch(err){say('That file is not valid JSON.');return;}if(!data||typeof data!=='object'||!data.cells||typeof data.cells!=='object'){say('That file does not look like a plumbing layout export.');return;}Object.keys(cells).forEach(k=>delete cells[k]);Object.keys(data.cells).forEach(k=>{cells[k]=data.cells[k];});selKey=null;selPi=null;renderProps();redraw();};reader.onerror=function(){say('Could not read that file.');};reader.readAsText(file);}
+document.getElementById('import-file').addEventListener('change',function(e){const file=e.target.files[0];if(file)importLayout(file);e.target.value='';});
+window.addEventListener('load',loadSprites);
+setTool('select');
+requestAnimationFrame(()=>{redraw();requestAnimationFrame(redraw);});
+if(window.ResizeObserver)new ResizeObserver(()=>redraw()).observe(wrap);
+else window.addEventListener('resize',redraw);
+</script>
+<script>const ATLAS='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABCAAAAAgCAMAAAD0fflEAAAAwFBMVEUSIycVUWNdXVYAcpx8VS4XK1PFfQejmJwApOyGtNjCvLK9xM/MAABwPym3eTHMmQASEl5FddRirvoODjk5VcaTjH///wBm/wAAAABUVGE1OUYxMziIiJUdHTFGR09PiN8kJCwIBw9XVldjZHE5Qk43WMTX2NeXlpUrJ5PMx8hyc3Kpqq2Vl6a6u7pltP8bGhxWd5V8fo8Amf9BbM8qW3Nan+8WWYApJBtNb40Amdagop4AhLnk5OT///8AjMdIQDOpvJ6QAAAAQHRSTlP/////////////////////B///CQn///8A////////////////////////////////////////////////////xlTBmgAADaJJREFUeNrtnQtj27YRgG0vaVJnbbd160SA4EuhJUuWZSfOY0mW/v9/NRweJAEcAL5kZbbOMkXqRAKkiE93hwN0tjjJSaZJ4ZVndBGoJQP2TIqskaK7nlClJ1rgorYbCT3c+SRCFouzR72KTMqpTT0tQOw88owAQatq05GqokMAQVBxASGxOysgEo/cpFzuk8cEBCeDJGNyYsQTA8QVKjMCAmk+PxogNoYMAUTqA0RKlf4tKkJPJ8r9PYBAiEACLL7t0hQAsVw+JiBYlig+JHzlRIgTIIYAwvmGI4e4gyohY/RTANHfgkD0SZImqUe4KonpGzrcNPJtu7kBQMCrXUDUXMABgOdD8yFJToR4PoDgn7r71cVfHAkIuEkPAojqWkg1Qj/NgghYCDELo5goSyXpTfMSB8RSAMJ0MdZ5nrOkLBPGV9ZhO286H+a2Idqa4XWMmahz6Y9d/jHqFwNElqYVImmajQQEIQcBRHUN1coyHyGq6yyDd2B6DohVR2Z2MQL6jK+8JYQm8pnY22FtRm6kMbFMl4YIQBguxrrmXCgZv/wlX6nXwQ9pOCGYzQccELWSobqmboSgdSTtt09Y7znH3vpDlx/bP6aP1W9M+XFAVJj3W9mA4IYB3NBYhOqRACHv0RAgML2ISVarfUdW8wIi0edPxEM9zQMITQQZetByL4OUqQWIvOSSewDRcWWSERaExQcUEGDFwDnhgACNx7rpe4MzsJIOCYgDlx/b/9Dnhx4/+69HFACyiqZpWfFbqyo7K7TKTBuFSXqJlcGAsO2TEYDQ3YsxQFi+0Ua04my//9jIfp/NCgg8vmgAglgIIAYgfNqOBSFCD43cO70Y6/q2IxggWKJrPiKAwGw+YIAQkBJhEBQQoAlaN0TUUOEWu8Fhd32HH6ABHbz82P4RfbR+48qnVx6h2vymWIiMGt+yBBq+qh9zbNQoIER4IHvFXQC+CAYSAoAQx8BdCO2CyPeggPj48Z0STohhgAhYCAd3MRqfggOijUy4vRh1LkwIKXwDaeOkVOI377xZDmVq8SEtET5oSOXYIXINL4QQPW9weXbHsyCmlh/b/9Dnhx+fXm1buep44i0gyrRc8b8ULAi96gAC+MBvLkGwgYDQ4YFMtPBQICEECN5O4oDgbzIBUWlAvGvEBMTVbrvdoYtF3EI4YgzCdjEMWaOA4B9LCBAy0QFFRFmkJh9YifAhFz0ppEZjpOuaiB6WHKldbx9c396HAsQhy2c99o/pp8ZAxPGZA4hVuklXu4eHHQfEbsdXHviyC4iV+kvTZhUDRMlYGQWEfKsFiCqrhHsg3AC+Ybdy6XgIpc8Fke5DBBCuiyEO3QHEzz+bgNimXzySbqfnQUx2MdoYRCM6D8J0MSxBAUECFsTfFkS6Eaj3UBckffNG8YEXzdgacTBqEgcEqfMAIGJBOH8DMr+kXD2z71FU36d8hh4/Xj6Y3qr+ePksDghVvxHnR9r6E3N/DYjri4trBYjz+QGh7VeSwBIBRNYCInMAoXooM/HwuCDcOekFiFdI74sAxL9xQHx5/fo/iLx+/aUvIB7DgnDzIKxEqRI+Hrj28BG59j8rtYvBOcE3nDf8Xmg+JAgh6veEw+HNG1Eb7uQwt5GDacCigCCMIA7QbFF63Y6ZrWd5eH+l71E+b1/I8fuUT1i4/JDevD7Dzy9QfwDEJt2srj5/vgJAcPvhHGyIEYAIuBhk/RJkTbBEqQYQWqxW3ssFqfoCosJjEO/+4Hj4w3Yx/rXjePiOCEfEbjU5D2K+GISTB2G6GBCDZNDFxBdYFLI0YxAuQX5nDR9QQOTCetAp5YibwAHAAUHCgIAakgkWhL8BkG4mTp4zUw+vsMA3rNbHy4er6x6/X/kNATzldwkRAMSI82vr59YfAFFsitW3u7tvAhDnIMMBEQ5SMmXaMgwQtLH+Gz+BDnNBml6KOCAw70UA4rff4GFZEACIr6i0gJjPgijMbb5nYQKhGBSD6FgQwr7jlx0+f7Dy7AhhmTN98xN+O5VuHJGlmg9IAJID4sPtrQLE+/fvUUAAm5gABBIjrQUg5N94QHh8cCZj+2IomYrFmfur6Jx6g+MDN/p4+QQ7/lzlk3gexKjjB+sHgOBfGy0gEAuiT5Cy7eZ0AJGkCVPRMQ8gHKGDXJApgGgsiL+C2IC42KXfv/4Fka/f092FCQBrMFYDiAwVLAYh9m634XBGzKEo/DGIbh6E7WJw010AQtwAAhBmQlJ+W97m/HUhJRObdgyiJikEGbI0deMLChAfPoh7yweIWiR6BwEhvZD12DwIH0BUA5CduIEGpN7ga6CM9CrfC4ip5fexYHjzG378YP04IDYcEBsNCCQGUbm9nBXiYohUmwRxMRhJk1tR7K1OxzEBsZShR7jV1RoOiOUyBojhiVJNN2cnEaIFxNnG34uxObMsBHM4N2JBFIWdam1ZEPCGjgWhAKEthqKwLIjCkwdhuRh1LqJAREa6YCUhhqMPXYy5DFFAkCJHuiL/Wf89SyDGgMUXFqUDCNvKIOu6iUHUaydXE9QtIMjMgLCDhLyxWPo8DwfxVPSubwwg95ZP2Ojy+7lYKtaJ7c9I3MVw668BoWMQSC9GL0AwfeczBBCkcTF0Mo6V6myJmYdAZZrEKwDEK5koQedNtc72hnSClGcrGJyBLs4cC8GYD8IFhAuQyYAI5EG0LgbJifQuVA8SrBlfMXV+m9cyRAFBCrHpAuLDP8CHwKyDRVlYgGAoIOo4IOogIGZKNc5dfSyIl4s21LP8POACiQY8qvyeLhbxHV+EF4ZfHw6IZbEvlqoXQ4zDguFZg10MCIDDAwdEc3sQ8bDiXOEJW+jSEQwQ18HRWiE93VjSHv4T/XR25lkM7MVAXJDJLkYq+y/cGMR962KwWlCh1oCoBSFq1gVEDoDQhBebtovBOCCAABwQewQQxAAEcwCR6A7WEr4rnGRuULNSvyfxAaJnN1/Mgog1EDI2DyFWft50Rowrf3w3r+qeyHtZEHYexJIWdKnyIOhnKXR4kDJoQSgXgxHi7WovsmWVYYPMYy6ISRFPFmRIz0+Gnp3rP9o5t8sthfqii+3lbHkQY4OUari3Y+BxQNw3LkYpAFG3gKgFIEoLEGuS/PrLr78kZI0Bgn+IGhBkj+VBZEmiAAHdnE6cgkEvq/pj7scP5kvzBkdNOuF/dshEqEgq8sTy1f7kOPUjI+sPgIAmB+0OAHEnZTggGom4GJgFEQZEzAXRAJAQ8QPCq6fVhjZ8OKPtaM7LFb34xAVd0NXlsfMgJBoEI+7byWOUWXGTtIAQOUgNIGqGAaImnA+/QgwRA8SilAR4j/BB5UG03ZxunIIZJ48AIqR+JqnUh67fuPKtVGv6WfBhuAXhrb3tYngtiBIAUeKtu8eckdTLjqgeANGxIDqAuKRXf3JBF/Ty8th5EBIFympQq/AkbaWbJkgJXkNNpIlKYJ0ZBJCAyGWQMvcAYgHof/t2j/ChRx5EacpikJok7R0+YTDVZIBMLT+8/+TBYtHjjyqfXqmwAwQeJlgQEUC0IzHwr5AwIPpIEZtvVo2RwDSrir58ef4S/s9f0mrVHmW1XV1ceBbHz6TUblOSGDEIuNJi1MlZp5cLCAH3lxq1RVxA5KwsuRXqAwQgAsVDrzyIKfJoYy16jVU44v5Tjz+mfA4IEXR44EI9FkQ0SGnNi5bEAIEOByoBUhMAIfoORr2DGvPFrFab/5f5IJbc6uPXu2MDbmGL//NHG6TUoziJGOugNhgCCDHi2g8Ir/TIg5gFELEGkqbHBcihyz/G+XFACCQ8PNw9eCyI+HBv04W02z/kUGl0BACxwGzPIYDwhTDad1RLT5Bj/LT3s8wHMRYQW7AX2kXaLGAzWaoYRH4rQ8T5bV3rtdvcjkFwjkCehFgZCoh4HsQkQeblTFA9IWF9bP+p+kOXf4zzayyIu893mAXRb8IYZogbgWpcixAgpkncQykBECWGh70l/RFx3PkgtstvwAN80QBinavJFiQa5NraAQQRndA1GQOIaB7EJGHu5WOovizD+tj+U/WHLv8Y5xezIPpOORf+fH9sQFR7Mw16Xw0BxAzzQYwd7i3shsSz0IDoTAaR5+iUEDAUe83vPYhB8LtwXecDXYR4HsREQkgRiZ7Yd5DW85oE9bH9p+qPXf4h9HaQ0k6UmmHSWtV1IYcKHhAQsRCG7x10s4dT0r+aU1X7zRBAzJcHMTwGkQSkGYvBmmkgOBe0GB+BmCECsqzhoTaHXXwrD6JcnOSJCAzW0oLNKDXDtPcsbODMRohoCMPzDrqBLtCNPDMgBJ0VEAH91N/FaHstlpoVnX4MDYgSFez6LBZjW3ZhdHOe+PCUAHG1VQnG26tuTsR8Px35SIAYfwmU11TBaI2BYUqa+CyEPj+cM/V3MZQ7IR2KlhCJejzmT+/x01SAmBRqPskPCAiNBXTS2vk8yEAY88iXQIzi2kjfSTxlj2RB0OJFUfykohjYOl/wVfWauw79FUAGWPKnrQBEs7585B/vVZ7kqU09Kck801rT7NlcAhl20QO1ZAxmgAUR/HFe49e/jfkgpAVBX/z0QtsD2Dp/ovo1d10CAllKTDwyIE7yJAGR4VH47BkBApERgLCGcyMuhjEfhNDL1q6MdGQ9oueGgvAmtiLqYK7zxeJ/HuDJ66EVlisAAAAASUVORK5CYII=';</script>
+</body>
+</html>
